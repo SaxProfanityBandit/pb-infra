@@ -32,6 +32,16 @@ spec:
     primary:
       initdb:
         args: "--lc-collate=C --lc-ctype=C"
+      resourcesPreset: "none"
+      resources:
+        requests:
+          cpu: 100m
+          memory: 256Mi
+          ephemeral-storage: 128Mi
+        limits:
+          cpu: 500m
+          memory: 768Mi
+          ephemeral-storage: 2Gi
       persistence:
         enabled: true
         size: 10Gi

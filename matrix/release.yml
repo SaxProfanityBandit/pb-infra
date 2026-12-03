@@ -27,7 +27,7 @@ spec:
       security:
         allowInsecureImages: true
     image:
-      tag: v1.164.1
+      tag: v1.166.0
     serverName: chat.sax.lgbt
     publicServerName: chat.sax.lgbt
     config:
@@ -53,13 +53,16 @@ spec:
       image:
         repository: bitnamilegacy/redis
         tag: 7.4.2-debian-12-r6
-      resources:
-        requests:
-          cpu: 50m
-          memory: 128Mi
-        limits:
-          cpu: 150m
-          memory: 256Mi
+      master:
+        resources:
+          requests:
+            cpu: 50m
+            memory: 128Mi
+            ephemeral-storage: 64Mi
+          limits:
+            cpu: 150m
+            memory: 256Mi
+            ephemeral-storage: 256Mi
     persistence:
       enabled: true
       accessMode: ReadWriteOnce
@@ -78,9 +81,11 @@ spec:
         requests:
           cpu: 10m
           memory: 32Mi
+          ephemeral-storage: 32Mi
         limits:
           cpu: 50m
           memory: 64Mi
+          ephemeral-storage: 128Mi
     extraConfig:
       autocreate_auto_join_rooms: false
       auto_join_mxid_localpart: sax
@@ -136,6 +141,8 @@ spec:
         requests:
           cpu: 500m
           memory: 1Gi
+          ephemeral-storage: 256Mi
         limits:
           cpu: "2"
           memory: 2Gi
+          ephemeral-storage: 1Gi

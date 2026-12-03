@@ -27,13 +27,25 @@ spec:
           ports:
             - containerPort: 6379
               name: redis
+          readinessProbe:
+            tcpSocket:
+              port: redis
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: redis
+            initialDelaySeconds: 15
+            periodSeconds: 20
           resources:
             requests:
               cpu: 50m
               memory: 64Mi
+              ephemeral-storage: 32Mi
             limits:
               cpu: 200m
               memory: 128Mi
+              ephemeral-storage: 128Mi
 ---
 apiVersion: v1
 kind: Service

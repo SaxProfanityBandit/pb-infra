@@ -18,7 +18,7 @@ spec:
     replicaCount: 1
     image:
       repository: ghcr.io/matrix-org/matrix-hookshot
-      tag: "7.5.0"
+      tag: "7.6.2"
     hookshot:
       existingConfigMap: hookshot-config
       config: {}
@@ -31,9 +31,11 @@ spec:
       requests:
         cpu: 50m
         memory: 128Mi
+        ephemeral-storage: 64Mi
       limits:
         cpu: 200m
         memory: 512Mi
+        ephemeral-storage: 256Mi
   postRenderers:
     - kustomize:
         patches:
@@ -43,6 +45,10 @@ spec:
               kind: Deployment
               name: hookshot
             patch: |
+              - op: replace
+                path: /spec/strategy
+                value:
+                  type: Recreate
               - op: add
                 path: /spec/template/spec/volumes/-
                 value:
@@ -54,3 +60,17 @@ spec:
                 value:
                   name: hookshot-crypto
                   mountPath: /crypto
+              - op: add
+                path: /spec/template/spec/containers/0/readinessProbe
+                value:
+                  tcpSocket:
+                    port: 9000
+                  initialDelaySeconds: 10
+                  periodSeconds: 15
+              - op: add
+                path: /spec/template/spec/containers/0/livenessProbe
+                value:
+                  tcpSocket:
+                    port: 9000
+                  initialDelaySeconds: 30
+                  periodSeconds: 30

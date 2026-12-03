@@ -47,11 +47,13 @@ spec:
               mountPath: /gateway
           resources:
             limits:
-              cpu: 1000m
+              cpu: 500m
               memory: 512Mi
+              ephemeral-storage: 512Mi
             requests:
               cpu: 250m
               memory: 128Mi
+              ephemeral-storage: 128Mi
       containers:
         - name: gateway
           image: docker.io/library/alpine:3.20
@@ -59,6 +61,18 @@ spec:
           ports:
             - name: http
               containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 20
           env:
             - name: LINK_SIGNING_KEY
               valueFrom:
@@ -140,9 +154,11 @@ spec:
             limits:
               cpu: 50m
               memory: 256Mi
+              ephemeral-storage: 256Mi
             requests:
               cpu: 25m
               memory: 64Mi
+              ephemeral-storage: 64Mi
       volumes:
         - name: gateway-src
           configMap:
