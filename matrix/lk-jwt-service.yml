@@ -20,6 +20,7 @@ spec:
       labels:
         app.kubernetes.io/name: lk-jwt-service
     spec:
+      enableServiceLinks: false
       volumes:
         - name: lk-jwt-appservice
           secret:
@@ -27,7 +28,7 @@ spec:
             defaultMode: 292
       containers:
         - name: lk-jwt-service
-          image: ghcr.io/element-hq/lk-jwt-service:v0.10.0
+          image: ghcr.io/element-hq/lk-jwt-service:0.10.0
           env:
             - name: LIVEKIT_JWT_BIND
               value: :8080
