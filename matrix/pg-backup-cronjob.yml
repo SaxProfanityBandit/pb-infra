@@ -1,0 +1,113 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: matrix-pg-backup
+  namespace: matrix
+  labels:
+    app.kubernetes.io/name: matrix-pg-backup
+spec:
+  schedule: "30 2 * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 2
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 1800
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: matrix-pg-backup
+        spec:
+          restartPolicy: Never
+          volumes:
+            - name: backup-work
+              emptyDir:
+                sizeLimit: 1Gi
+            - name: sftp-key
+              secret:
+                secretName: matrix-sftp-backup-key
+                defaultMode: 256
+          initContainers:
+            - name: pg-dump
+              image: docker.io/library/postgres:18-alpine
+              env:
+                - name: PGHOST
+                  value: pg-postgresql.matrix.svc.cluster.local
+                - name: PGPORT
+                  value: "5432"
+                - name: PGUSER
+                  value: postgres
+                - name: PGPASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: synapse-db
+                      key: postgres-password
+              command:
+                - /bin/sh
+                - -ec
+              args:
+                - |
+                  STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
+                  OUT="/backup/matrix-pg-${STAMP}.sql.gz"
+                  pg_dumpall --clean --if-exists | gzip -9 > "$OUT"
+                  gzip -t "$OUT"
+                  (cd /backup && sha256sum "matrix-pg-${STAMP}.sql.gz" > "matrix-pg-${STAMP}.sql.gz.sha256")
+                  printf '%s' "$STAMP" > /backup/stamp.txt
+                  ls -lh /backup
+              volumeMounts:
+                - name: backup-work
+                  mountPath: /backup
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 128Mi
+                  ephemeral-storage: 256Mi
+                limits:
+                  cpu: 500m
+                  memory: 512Mi
+                  ephemeral-storage: 1Gi
+          containers:
+            - name: sftp-upload
+              image: docker.io/rclone/rclone:1.68.2
+              env:
+                - name: SFTP_HOST
+                  value: sftpgo.sftpgo.svc.cluster.local
+                - name: SFTP_PORT
+                  value: "22"
+                - name: SFTP_USER
+                  value: matrix-backup
+                - name: MAX_SNAPSHOTS
+                  value: "14"
+              command:
+                - /bin/sh
+                - -ec
+              args:
+                - |
+                  cp /run/sftp-backup/id_ed25519 /tmp/id_ed25519
+                  chmod 600 /tmp/id_ed25519
+                  printf '%s\n' '[dest]' 'type = sftp' "host = ${SFTP_HOST}" "user = ${SFTP_USER}" "port = ${SFTP_PORT}" 'key_file = /tmp/id_ed25519' 'shell_type = none' 'disable_hashcheck = true' > /tmp/rclone.conf
+                  STAMP="$(cat /backup/stamp.txt)"
+                  rclone copy /backup "dest:snapshot-${STAMP}" --config /tmp/rclone.conf --include "matrix-pg-${STAMP}.*" --transfers 1 --checkers 2 -v
+                  rclone lsf dest: --config /tmp/rclone.conf --dirs-only 2>/dev/null | grep '^snapshot-' | sed 's|/||g' | LC_ALL=C sort -r | tail -n +$((MAX_SNAPSHOTS + 1)) | while IFS= read -r d; do
+                    [ -z "$d" ] && continue
+                    echo "purging old snapshot: $d"
+                    rclone purge "dest:$d" --config /tmp/rclone.conf -v || true
+                  done
+              volumeMounts:
+                - name: backup-work
+                  mountPath: /backup
+                  readOnly: true
+                - name: sftp-key
+                  mountPath: /run/sftp-backup/id_ed25519
+                  subPath: ssh-privatekey
+                  readOnly: true
+              resources:
+                requests:
+                  cpu: 20m
+                  memory: 64Mi
+                  ephemeral-storage: 64Mi
+                limits:
+                  cpu: 200m
+                  memory: 256Mi
+                  ephemeral-storage: 512Mi

@@ -1,0 +1,102 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: lk-jwt-service
+  namespace: matrix
+  labels:
+    app.kubernetes.io/name: lk-jwt-service
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: lk-jwt-service
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: lk-jwt-service
+    spec:
+      volumes:
+        - name: lk-jwt-appservice
+          secret:
+            secretName: lk-jwt-appservice
+            defaultMode: 292
+      containers:
+        - name: lk-jwt-service
+          image: ghcr.io/element-hq/lk-jwt-service:v0.10.0
+          env:
+            - name: LIVEKIT_JWT_BIND
+              value: :8080
+            - name: LIVEKIT_URL
+              value: wss://rtc.sax.lgbt/livekit/sfu
+            - name: LIVEKIT_HS_SERVER_NAME
+              value: chat.sax.lgbt
+            - name: LIVEKIT_FULL_ACCESS_HOMESERVERS
+              value: chat.sax.lgbt
+            - name: LIVEKIT_AS_REGISTRATION_FILE
+              value: /etc/lk-jwt/registration.yaml
+            - name: LIVEKIT_SANITY_CHECK_INTERVAL_SECONDS
+              value: "60"
+            - name: LIVEKIT_LOG_LEVEL
+              value: info
+            - name: LIVEKIT_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: matrix-rtc-secret
+                  key: LIVEKIT_KEY
+            - name: LIVEKIT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: matrix-rtc-secret
+                  key: LIVEKIT_SECRET
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          volumeMounts:
+            - name: lk-jwt-appservice
+              mountPath: /etc/lk-jwt/registration.yaml
+              subPath: registration.yaml
+              readOnly: true
+          resources:
+            requests:
+              cpu: 20m
+              memory: 32Mi
+              ephemeral-storage: 32Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+              ephemeral-storage: 128Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: lk-jwt-service
+  namespace: matrix
+  labels:
+    app.kubernetes.io/name: lk-jwt-service
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: lk-jwt-service
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+      protocol: TCP

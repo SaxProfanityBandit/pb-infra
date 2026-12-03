@@ -75,6 +75,9 @@ spec:
       client:
         m.homeserver:
           base_url: https://chat.sax.lgbt
+        org.matrix.msc4143.rtc_foci:
+          - type: livekit
+            livekit_service_url: https://rtc.sax.lgbt/livekit/jwt
       server:
         m.server: chat.sax.lgbt:443
       resources:
@@ -109,12 +112,29 @@ spec:
         enable_notifs: false
       app_service_config_files:
         - /synapse/config/conf.d/hookshot-registration.yaml
+        - /synapse/config/conf.d/lk-jwt-registration.yaml
+      max_event_delay_duration: 24h
+      rc_message:
+        per_second: 0.5
+        burst_count: 30
+      rc_delayed_event_mgmt:
+        per_second: 1
+        burst_count: 20
+      matrix_rtc:
+        transports:
+          - type: m.livekit
+            url: wss://rtc.sax.lgbt/livekit/sfu
+          - type: livekit
+            livekit_service_url: https://rtc.sax.lgbt/livekit/jwt
       experimental_features:
         msc3202_device_masquerading: true
         msc3202_transaction_extensions: true
         msc2409_to_device_messages_enabled: true
         msc3983_appservice_otk_claims: true
         msc3984_appservice_key_query: true
+        msc4143_enabled: true
+        msc4502_enabled: true
+        msc4512_enabled: true
     synapse:
       extraEnv:
         - name: PYTHONPATH
@@ -124,12 +144,20 @@ spec:
           secret:
             secretName: hookshot-appservice
             optional: true
+        - name: lk-jwt-appservice
+          secret:
+            secretName: lk-jwt-appservice
+            optional: true
         - name: coven-room-create-module
           configMap:
             name: synapse-coven-room-create-module
       extraVolumeMounts:
         - name: hookshot-appservice
           mountPath: /synapse/config/conf.d/hookshot-registration.yaml
+          subPath: registration.yaml
+          readOnly: true
+        - name: lk-jwt-appservice
+          mountPath: /synapse/config/conf.d/lk-jwt-registration.yaml
           subPath: registration.yaml
           readOnly: true
         - name: coven-room-create-module

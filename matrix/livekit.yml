@@ -1,0 +1,154 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: livekit
+  namespace: matrix
+  labels:
+    app.kubernetes.io/name: livekit
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: livekit
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: livekit
+    spec:
+      volumes:
+        - name: livekit-config
+          emptyDir:
+            sizeLimit: 16Mi
+      initContainers:
+        - name: render-config
+          image: docker.io/library/busybox:1.37.0
+          env:
+            - name: POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+            - name: LIVEKIT_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: matrix-rtc-secret
+                  key: LIVEKIT_KEY
+            - name: LIVEKIT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: matrix-rtc-secret
+                  key: LIVEKIT_SECRET
+          command:
+            - /bin/sh
+            - -ec
+          args:
+            - |
+              cat <<EOF > /run/livekit/livekit.yaml
+              port: 7880
+              bind_addresses:
+                - "0.0.0.0"
+              rtc:
+                udp_port: 7882
+                tcp_port: 0
+                use_external_ip: false
+                node_ip: "${POD_IP}"
+              room:
+                auto_create: false
+              turn:
+                enabled: true
+                domain: turn.sax.lgbt
+                tls_port: 5349
+                udp_port: 0
+                external_tls: true
+                proxy_protocol: true
+                proxy_protocol_trusted_cidrs:
+                  - "10.254.0.0/16"
+                relay_range_start: 30000
+                relay_range_end: 31000
+                allow_restricted_peer_cidrs:
+                  - "${POD_IP}/32"
+              keys:
+                "${LIVEKIT_KEY}": "${LIVEKIT_SECRET}"
+              webhook:
+                api_key: "${LIVEKIT_KEY}"
+                urls:
+                  - http://lk-jwt-service.matrix.svc.cluster.local:8080/sfu_webhook
+              logging:
+                level: info
+              EOF
+              chmod 0644 /run/livekit/livekit.yaml
+          volumeMounts:
+            - name: livekit-config
+              mountPath: /run/livekit
+          resources:
+            requests:
+              cpu: 20m
+              memory: 32Mi
+              ephemeral-storage: 16Mi
+            limits:
+              cpu: 100m
+              memory: 64Mi
+              ephemeral-storage: 64Mi
+      containers:
+        - name: livekit
+          image: docker.io/livekit/livekit-server:v1.13.11
+          args:
+            - --config
+            - /run/livekit/livekit.yaml
+          ports:
+            - name: http
+              containerPort: 7880
+              protocol: TCP
+            - name: turn-tls
+              containerPort: 5349
+              protocol: TCP
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 7880
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 7880
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          volumeMounts:
+            - name: livekit-config
+              mountPath: /run/livekit
+              readOnly: true
+          resources:
+            requests:
+              cpu: 100m
+              memory: 192Mi
+              ephemeral-storage: 64Mi
+            limits:
+              cpu: "1"
+              memory: 768Mi
+              ephemeral-storage: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: livekit
+  namespace: matrix
+  labels:
+    app.kubernetes.io/name: livekit
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: livekit
+  ports:
+    - name: http
+      port: 7880
+      targetPort: http
+      protocol: TCP
+    - name: turn-tls
+      port: 5349
+      targetPort: turn-tls
+      protocol: TCP

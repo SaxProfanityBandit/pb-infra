@@ -30,3 +30,7 @@ resources:
   - ingress-approve-sax.yml
   - registration-gateway.yml
   - join-landing.yml
+  - livekit.yml
+  - lk-jwt-service.yml
+  - ingress-rtc-sax.yml
+  - pg-backup-cronjob.yml

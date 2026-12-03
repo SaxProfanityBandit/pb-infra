@@ -1,0 +1,97 @@
+apiVersion: traefik.containo.us/v1alpha1
+kind: Middleware
+metadata:
+  name: strip-livekit-jwt
+  namespace: matrix
+spec:
+  stripPrefix:
+    prefixes:
+      - /livekit/jwt
+---
+apiVersion: traefik.containo.us/v1alpha1
+kind: Middleware
+metadata:
+  name: strip-livekit-sfu
+  namespace: matrix
+spec:
+  stripPrefix:
+    prefixes:
+      - /livekit/sfu
+---
+apiVersion: traefik.containo.us/v1alpha1
+kind: IngressRoute
+metadata:
+  name: matrix-rtc
+  namespace: matrix
+  annotations:
+    kubernetes.io/ingress.class: traefik-external
+spec:
+  entryPoints:
+    - websecure
+  routes:
+    - kind: Rule
+      match: Host(`rtc.sax.lgbt`) && PathPrefix(`/livekit/jwt`)
+      priority: 100
+      middlewares:
+        - name: default-headers
+          namespace: network
+        - name: strip-livekit-jwt
+          namespace: matrix
+      services:
+        - name: lk-jwt-service
+          kind: Service
+          port: 8080
+    - kind: Rule
+      match: Host(`rtc.sax.lgbt`) && PathPrefix(`/livekit/sfu`)
+      priority: 90
+      middlewares:
+        - name: default-headers
+          namespace: network
+        - name: strip-livekit-sfu
+          namespace: matrix
+      services:
+        - name: livekit
+          kind: Service
+          port: 7880
+  tls:
+    certResolver: cert-resolver
+    domains:
+      - main: rtc.sax.lgbt
+---
+apiVersion: traefik.containo.us/v1alpha1
+kind: TLSOption
+metadata:
+  name: livekit-turn-tls
+  namespace: matrix
+spec:
+  minVersion: VersionTLS12
+  alpnProtocols:
+    - stun.turn
+    - stun.nat-discovery
+    - h2
+    - http/1.1
+---
+apiVersion: traefik.containo.us/v1alpha1
+kind: IngressRouteTCP
+metadata:
+  name: livekit-turn
+  namespace: matrix
+  annotations:
+    kubernetes.io/ingress.class: traefik-external
+spec:
+  entryPoints:
+    - websecure
+  routes:
+    - match: HostSNI(`turn.sax.lgbt`)
+      services:
+        - name: livekit
+          port: 5349
+          proxyProtocol:
+            version: 2
+  tls:
+    certResolver: cert-resolver
+    domains:
+      - main: turn.sax.lgbt
+    options:
+      name: livekit-turn-tls
+      namespace: matrix
