@@ -31,6 +31,12 @@ spec:
     globalArguments:
       - "--global.sendanonymoususage=false"
       - "--global.checknewversion=false"
+    logs:
+      access:
+        enabled: true
+        format: json
+        filters:
+          statuscodes: "500-599"
     api:
       dashboard: true
       insecure: false
