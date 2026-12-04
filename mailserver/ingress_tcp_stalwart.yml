@@ -67,6 +67,4 @@ spec:
         - name: stalwart-mailserver
           port: submissions
   tls:
-    certResolver: cert-resolver
-    domains:
-      - main: mail.sax.lgbt
+    passthrough: true
