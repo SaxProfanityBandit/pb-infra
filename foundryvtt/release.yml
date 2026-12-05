@@ -55,6 +55,9 @@ spec:
               name: foundryvtt-foundry-vtt
             patch: |
               - op: add
+                path: /spec/template/spec/hostname
+                value: foundryvtt-foundry-vtt
+              - op: add
                 path: /spec/template/spec/hostAliases
                 value:
                   - ip: 10.255.132.92
